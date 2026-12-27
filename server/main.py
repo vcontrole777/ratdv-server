@@ -1,0 +1,100 @@
+"""ratdv-server — FastAPI: REST do operador + listener XOR do implant.
+
+Rotas (fase B2):
+  GET  /api/hosts              — implants registrados
+  GET  /api/sessions           — sessões vivas
+  GET  /api/events?host_id=    — eventos do bankwatch
+  POST /api/tasks {host_id, command} — enfileira comando p/ o implant
+  GET  /api/tasks?host_id=     — histórico de tarefas/resultados
+  GET  /api/ws                 — WebSocket da UI (eventos em tempo real)
+
+Listener XOR do implant: porta 4444 (start_listener, em background).
+"""
+
+import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+
+from . import db, state
+from .listener import start_listener
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init()
+    task = asyncio.create_task(start_listener(4444))
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="ratdv-server", lifespan=lifespan)
+
+
+@app.get("/api/hosts")
+def list_hosts():
+    rows = db.q("SELECT id, campaign, hw, host, user, first_seen, last_seen "
+                "FROM hosts ORDER BY last_seen DESC")
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/sessions")
+def list_sessions():
+    rows = db.q("SELECT s.id, s.host_id, s.peer, s.connected_at, "
+                "s.disconnected_at, h.host, h.user, h.campaign "
+                "FROM sessions s JOIN hosts h ON h.id = s.host_id "
+                "ORDER BY s.id DESC LIMIT 100")
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/events")
+def list_events(host_id: int | None = None, limit: int = 100):
+    if host_id:
+        rows = db.q("SELECT * FROM events WHERE host_id=? "
+                    "ORDER BY id DESC LIMIT ?", (host_id, limit))
+    else:
+        rows = db.q("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,))
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/tasks")
+async def create_task(body: dict):
+    host_id = int(body.get("host_id", 0))
+    command = body.get("command", "")
+    if not host_id or not command:
+        return JSONResponse(status_code=400,
+                            content={"error": "host_id e command obrigatórios"})
+    task_id = db.ex("INSERT INTO tasks (host_id, command) VALUES (?,?)",
+                    (host_id, command))
+    state.get_queue(host_id).put_nowait(command)
+    return {"task_id": task_id}
+
+
+@app.get("/api/tasks")
+def list_tasks(host_id: int | None = None, limit: int = 100):
+    if host_id:
+        rows = db.q("SELECT * FROM tasks WHERE host_id=? "
+                    "ORDER BY id DESC LIMIT ?", (host_id, limit))
+    else:
+        rows = db.q("SELECT * FROM tasks ORDER BY id DESC LIMIT ?", (limit,))
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/ws")
+async def ws_endpoint(websocket):
+    """WebSocket da UI: recebe ping de eventos (fase B3 usa de verdade)."""
+    await websocket.accept()
+    try:
+        while True:
+            if state.ui_event.is_set():
+                state.ui_event.clear()
+                await websocket.send_json({"event": "update"})
+            await asyncio.sleep(1)
+    except Exception:
+        pass
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
