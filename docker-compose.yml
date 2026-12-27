@@ -1,0 +1,13 @@
+services:
+  ratdv:
+    build: .
+    container_name: ratdv
+    ports:
+      - "4444:4444"    # listener XOR (implants)
+      - "8443:8443"    # API/UI (operador)
+    volumes:
+      - ./data:/app/data          # SQLite persiste entre rebuilds
+      - ./conf:/app/conf          # campanhas (campaigns.json)
+    restart: unless-stopped
+    environment:
+      - RATDV_CONF=/app/conf/campaigns.json

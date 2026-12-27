@@ -100,3 +100,33 @@ async def ws_endpoint(websocket):
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/campaigns")
+def list_campaigns():
+    from .listener import CAMPAIGNS
+    return CAMPAIGNS
+
+
+@app.post("/api/campaigns")
+def add_campaign(body: dict):
+    """{campaign, token} — salva no conf e recarrega (sem ssh na VPS)."""
+    import os
+    from .listener import load_campaigns, CAMPAIGNS
+    campaign = body.get("campaign", "").strip()
+    token = body.get("token", "").strip()
+    if not campaign or not token:
+        return JSONResponse(status_code=400,
+                            content={"error": "campaign e token obrigatórios"})
+    path = os.environ.get("RATDV_CONF", "/app/conf/campaigns.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        data = {}
+    data[campaign] = token
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    load_campaigns(path)
+    return {"ok": True, "campaigns": list(CAMPAIGNS)}
