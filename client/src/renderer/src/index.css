@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0b0f14;
+  --panel: #11161d;
+  --border: #1d2733;
+  --text: #d7dde5;
+  --muted: #7d8b9e;
+  --accent: #4ea1ff;
+  --ok: #3fd68c;
+  --warn: #ffb454;
+  --err: #ff6b6b;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+}
