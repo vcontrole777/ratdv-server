@@ -8,6 +8,7 @@ services:
     volumes:
       - ./data:/app/data          # SQLite persiste entre rebuilds
       - ./conf:/app/conf          # campanhas (campaigns.json)
+      - ./server:/app/server      # código: git pull + restart (sem rebuild)
     restart: unless-stopped
     environment:
       - RATDV_CONF=/app/conf/campaigns.json
