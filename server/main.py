@@ -12,6 +12,7 @@ Listener XOR do implant: porta 4444 (start_listener, em background).
 """
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
