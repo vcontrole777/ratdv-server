@@ -59,6 +59,25 @@ async def handle_implant(reader: asyncio.StreamReader,
 
         # --- 2. loop de operação ---
         while True:
+            # modo VNC: pipe de frames, sem loop de tarefas
+            if vnc.vnc_active(host_id):
+                if (inp := vnc.vnc_pop_input(host_id)) is not None:
+                    from .crypto import crypt_buf
+                    writer.write(struct.pack(">I", len(inp)) + crypt_buf(inp))
+                    await writer.drain()
+                try:
+                    frame = await asyncio.wait_for(
+                        _read_frame_async(reader), timeout=0.5)
+                except asyncio.TimeoutError:
+                    continue
+                if frame is None:
+                    break
+                if len(frame) > 13 and frame[0:1] == b"F":
+                    vnc.vnc_push_frame(host_id, frame)  # 'F'+w+h+len+JPEG
+                elif frame[0:1] == b"S":
+                    pass  # stop do implant — vnc_stop acontece no finally
+                continue
+
             # manda tarefa pendente (se houver)
             try:
                 cmd = state.get_queue(host_id).get_nowait()

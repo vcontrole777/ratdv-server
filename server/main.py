@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 
 from . import db, state
 from .listener import start_listener
+from .vnc import register_vnc_routes
 
 
 @asynccontextmanager
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ratdv-server", lifespan=lifespan)
+register_vnc_routes(app)
 
 
 @app.get("/api/hosts")
