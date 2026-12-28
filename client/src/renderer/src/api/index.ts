@@ -1,6 +1,6 @@
 /* API do server (REST). WS de eventos entra na B3. */
 
-const BASE = "http://127.0.0.1:8443";
+const BASE = "http://5.161.160.115:8443";
 
 export interface Host {
   id: number;

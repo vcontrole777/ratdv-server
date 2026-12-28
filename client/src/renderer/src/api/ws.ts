@@ -9,7 +9,7 @@ let listeners = new Set<Listener>();
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 function connect() {
-  ws = new WebSocket("ws://127.0.0.1:8443/api/ws");
+  ws = new WebSocket("ws://5.161.160.115:8443/api/ws");
   ws.onopen = () => {};
   ws.onmessage = (ev) => {
     try {
