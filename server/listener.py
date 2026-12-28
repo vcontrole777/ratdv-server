@@ -97,7 +97,7 @@ async def handle_implant(reader: asyncio.StreamReader,
                     await writer.drain()
                 try:
                     frame = await asyncio.wait_for(
-                        _read_frame_async(reader), timeout=5.0)
+                        _read_jpeg_frame(reader), timeout=5.0)
                 except asyncio.TimeoutError:
                     continue
                 if frame is None:
@@ -152,6 +152,22 @@ async def handle_implant(reader: asyncio.StreamReader,
             state.ui_event.set()
         writer.close()
 
+
+async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
+    """Quadro JPEG cru do implant: 'F'+w(4)+h(4)+len(4)+jpeg (sem cifra)."""
+    hdr = await reader.readexactly(13)
+    if hdr[0:1] != b"F":
+        (ln,) = struct.unpack(">I", hdr)
+        if ln == 0 or ln > 64 * 1024 * 1024:
+            return None
+        payload = await reader.readexactly(ln)
+        from .crypto import crypt_buf
+        return crypt_buf(payload)
+    (ln,) = struct.unpack(">I", hdr[9:13])
+    if ln == 0 or ln > 64 * 1024 * 1024:
+        return None
+    jpeg = await reader.readexactly(ln)
+    return hdr + jpeg
 
 async def _read_frame_async(reader: asyncio.StreamReader) -> bytes | None:
     raw = await reader.readexactly(4)
