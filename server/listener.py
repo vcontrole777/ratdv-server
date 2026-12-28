@@ -104,6 +104,9 @@ async def handle_implant(reader: asyncio.StreamReader,
                     break
                 if len(frame) > 13 and frame[0:1] == b"F":
                     vnc.vnc_push_frame(host_id, frame)  # 'F'+w+h+len+JPEG
+                    print(f"[*] VNC frame {len(frame)}B empilhado")
+                    if vnc.vnc_push_frame and frame and (frame_count := getattr(vnc, "_fc", 0)) < 3:
+                        pass
                 elif frame[0:1] == b"S":
                     pass  # stop do implant — vnc_stop acontece no finally
                 continue
