@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, state
 from .listener import start_listener
@@ -32,6 +33,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ratdv-server", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 register_vnc_routes(app)
 
 
