@@ -134,6 +134,8 @@ def register_vnc_routes(app: FastAPI) -> None:
 
     async def _pump(ws: WebSocket, host_id: int) -> None:
         v = _vnc.get(host_id)
+        n = 0
+        print(f"[*] VNC pump iniciado host_id={host_id} active={vnc_active(host_id)}")
         while v and (vnc_active(host_id) or vnc_requested(host_id)):
             try:
                 frame = await asyncio.wait_for(v["frames"].get(), timeout=2.0)
@@ -141,5 +143,9 @@ def register_vnc_routes(app: FastAPI) -> None:
                 continue
             try:
                 await ws.send_bytes(frame)
-            except Exception:
+                n += 1
+                if n <= 3 or n % 20 == 0:
+                    print(f"[*] VNC pump: frame {n} entregue ({len(frame)}B)")
+            except Exception as e:
+                print(f"[*] VNC pump: erro no send: {type(e).__name__}")
                 return
