@@ -97,7 +97,7 @@ async def handle_implant(reader: asyncio.StreamReader,
                     await writer.drain()
                 try:
                     frame = await asyncio.wait_for(
-                        _read_frame_async(reader), timeout=0.5)
+                        _read_frame_async(reader), timeout=5.0)
                 except asyncio.TimeoutError:
                     continue
                 if frame is None:
