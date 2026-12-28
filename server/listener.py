@@ -131,8 +131,14 @@ async def handle_implant(reader: asyncio.StreamReader,
                 continue
             if frame is None:
                 break
-            if frame[:4] == b"PONG" or frame[:4] == b"ERR|":
+            if frame[:4] == b"PONG":
                 continue   # reply de heartbeat — não registra
+            # em modo VNC: mensagens de texto do implante vão ao WS
+            if vnc.vnc_active(host_id) and frame[:4] == b"ERR|":
+                v = vnc._vnc.get(host_id)
+                if v:
+                    v["frames"].put_nowait(frame)
+                continue
             handle_frame(host_id, frame)
 
     except (asyncio.TimeoutError, ConnectionError, asyncio.IncompleteReadError):
