@@ -87,6 +87,7 @@ async def handle_implant(reader: asyncio.StreamReader,
             if vnc.vnc_requested(host_id) and not vnc.vnc_active(host_id):
                 await send_frame_async(writer, b"STREAM")
                 vnc.vnc_activate(host_id)
+                print(f"[*] VNC: STREAM enviado ao host_id={host_id}")
 
             # modo VNC ativo: pipe de frames, sem loop de tarefas
             if vnc.vnc_active(host_id):
