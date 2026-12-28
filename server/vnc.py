@@ -88,7 +88,8 @@ def register_vnc_routes(app: FastAPI) -> None:
             await websocket.send_json({"error": "VNC nao solicitado"})
             await websocket.close()
             return
-        vnc_activate(host_id)
+        # activate é papel do LISTENER (após mandar STREAM) — se o WS
+        # ativar, o listener pula o envio do STREAM (check !active)
         try:
             loop = asyncio.get_event_loop()
             send_task = loop.create_task(_pump(websocket, host_id))
