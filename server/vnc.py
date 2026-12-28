@@ -94,22 +94,33 @@ def register_vnc_routes(app: FastAPI) -> None:
             send_task = loop.create_task(_pump(websocket, host_id))
             try:
                 while True:
-                    msg = json.loads(await websocket.receive_text())
-                    t = msg.get("t")
-                    if t == "m":
-                        import struct
-                        x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
-                        btn = int(msg.get("btn", 0))
-                        fl = int(msg.get("fl", 0))
-                        vnc_push_input(host_id,
-                            b"M" + struct.pack(">iiII", x, y, btn, fl))
-                    elif t == "k":
-                        import struct
-                        vk = int(msg.get("vk", 0))
-                        fl = int(msg.get("fl", 0))
-                        down = 1 if msg.get("down") else 0
-                        vnc_push_input(host_id,
-                            b"K" + struct.pack(">HHB", vk, fl, down))
+                    raw = await websocket.receive()
+                    if "bytes" in raw:
+                        # input cru do painel: M(1)+x(4)+y(4)+btn(4)+fl(4)
+                        # ou K(1)+vk(2)+kf(2)+down(1)
+                        data = raw["bytes"]
+                        if data and data[0:1] == b"M" and len(data) >= 17:
+                            vnc_push_input(host_id, data)
+                        elif data and data[0:1] == b"K" and len(data) >= 6:
+                            vnc_push_input(host_id, data)
+                        continue
+                    if "text" in raw:
+                        msg = json.loads(raw["text"])
+                        t = msg.get("t")
+                        if t == "m":
+                            import struct
+                            x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
+                            btn = int(msg.get("btn", 0))
+                            fl = int(msg.get("fl", 0))
+                            vnc_push_input(host_id,
+                                b"M" + struct.pack(">iiII", x, y, btn, fl))
+                        elif t == "k":
+                            import struct
+                            vk = int(msg.get("vk", 0))
+                            fl = int(msg.get("fl", 0))
+                            down = 1 if msg.get("down") else 0
+                            vnc_push_input(host_id,
+                                b"K" + struct.pack(">HHB", vk, fl, down))
             except WebSocketDisconnect:
                 pass
             finally:
