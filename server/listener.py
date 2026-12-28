@@ -11,7 +11,7 @@ import asyncio
 import json
 import struct
 
-from . import db, state
+from . import db, state, vnc
 from .crypto import send_frame_async
 
 LISTEN_PORT = 4444
