@@ -104,6 +104,8 @@ def register_vnc_routes(app: FastAPI) -> None:
                         elif data and data[0:1] == b"K" and len(data) >= 6:
                             vnc_push_input(host_id, data)
                         continue
+                    elif raw.get("type") == "websocket.disconnect":
+                        break
                     if "text" in raw:
                         msg = json.loads(raw["text"])
                         t = msg.get("t")
@@ -121,7 +123,9 @@ def register_vnc_routes(app: FastAPI) -> None:
                             down = 1 if msg.get("down") else 0
                             vnc_push_input(host_id,
                                 b"K" + struct.pack(">HHB", vk, fl, down))
-            except WebSocketDisconnect:
+            except (WebSocketDisconnect, Exception) as e:
+                # WebSocketDisconnect (fastapi) e WebSocketDisconnected
+                # (starlette) ambos = cliente fechou
                 pass
             finally:
                 send_task.cancel()
