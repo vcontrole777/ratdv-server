@@ -110,6 +110,13 @@ def health():
     return {"status": "ok"}
 
 
+@app.post("/api/vnc-request/{host_id}")
+def vnc_request(host_id: int):
+    from . import vnc as vncmod
+    ok = vncmod.vnc_request(host_id)
+    return {"ok": ok}
+
+
 @app.get("/api/campaigns")
 def list_campaigns():
     from .listener import CAMPAIGNS

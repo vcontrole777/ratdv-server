@@ -53,5 +53,7 @@ export const api = {
   events: (hostId?: number) =>
     get<EventRow[]>(`/api/events${hostId ? `?host_id=${hostId}` : ""}`),
   createTask: (hostId: number, command: string) =>
-    post<{ task_id: number }>("/api/tasks", { host_id: hostId, command })
+    post<{ task_id: number }>("/api/tasks", { host_id: hostId, command }),
+  vncRequest: (hostId: number) =>
+    post<{ ok: boolean }>(`/api/vnc-request/${hostId}`, {})
 };

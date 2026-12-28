@@ -34,29 +34,41 @@ export function VncView({ hostId }: Props) {
     setStatus("desconectado");
   }, []);
 
-  const start = useCallback(() => {
+  const start = useCallback(async () => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(
-      `${proto}://127.0.0.1:8443/api/vnc/${hostId}`);
-    ws.binaryType = "arraybuffer";
-    wsRef.current = ws;
-    ws.onopen = () => { setConnected(true); setStatus("conectado"); };
-    ws.onclose = () => { setConnected(false); setStatus("desconectado"); };
-    ws.onerror = () => setStatus("erro de conexão");
-    ws.onmessage = (ev) => {
-      if (!(ev.data instanceof ArrayBuffer)) return;
-      const buf = new Uint8Array(ev.data);
-      // quadro cru do implant: 'F' + w(4) + h(4) + len(4) + JPEG
-      if (buf[0] !== 0x46 /* F */ || buf.length < 13) return;
-      const dv = new DataView(buf.buffer);
-      const w = dv.getInt32(1);
-      const h = dv.getInt32(5);
-      const len = dv.getUint32(9);
-      if (buf.length < 13 + len) return;
-      const blob = new Blob([buf.slice(13, 13 + len)],
-                            { type: "image/jpeg" });
-      draw(w, h, URL.createObjectURL(blob));
+    // 1. pede o VNC ao server (ativa o modo na próxima reconexão)
+    try {
+      const { api } = await import("@/api");
+      await api.vncRequest(hostId);
+    } catch { /* server responde na mesma */ }
+    // 2. abre o WS (com retry: o implante pode reconectar em até 10s)
+    const connect = () => {
+      const ws = new WebSocket(
+        `${proto}://5.161.160.115:8443/api/vnc/${hostId}`);
+      ws.binaryType = "arraybuffer";
+      wsRef.current = ws;
+      ws.onopen = () => { setConnected(true); setStatus("conectado"); };
+      ws.onclose = () => {
+        setConnected(false);
+        setStatus("reconectando...");
+        setTimeout(connect, 2000);
+      };
+      ws.onerror = () => setStatus("erro de conexão");
+      ws.onmessage = (ev) => {
+        if (!(ev.data instanceof ArrayBuffer)) return;
+        const buf = new Uint8Array(ev.data);
+        if (buf[0] !== 0x46 || buf.length < 13) return;
+        const dv = new DataView(buf.buffer);
+        const w = dv.getInt32(1);
+        const h = dv.getInt32(5);
+        const len = dv.getUint32(9);
+        if (buf.length < 13 + len) return;
+        const blob = new Blob([buf.slice(13, 13 + len)],
+                              { type: "image/jpeg" });
+        draw(w, h, URL.createObjectURL(blob));
+      };
     };
+    connect();
   }, [hostId, draw]);
 
   useEffect(() => () => stop(), [stop]);
