@@ -95,9 +95,12 @@ async def handle_implant(reader: asyncio.StreamReader,
                     pass  # stop do implant — vnc_stop acontece no finally
                 continue
 
-            # manda tarefa pendente (se houver)
-            try:
-                cmd = state.get_queue(host_id).get_nowait()
+            # manda TODAS as tarefas pendentes da fila
+            while True:
+                try:
+                    cmd = state.get_queue(host_id).get_nowait()
+                except asyncio.QueueEmpty:
+                    break
                 await send_frame_async(writer, cmd.encode())
                 row = db.q("SELECT id FROM tasks WHERE host_id=? AND "
                            "status='pending' ORDER BY id ASC LIMIT 1",
@@ -105,8 +108,6 @@ async def handle_implant(reader: asyncio.StreamReader,
                 if row:
                     db.ex("UPDATE tasks SET status='sent' WHERE id=?",
                           (row[0]["id"],))
-            except asyncio.QueueEmpty:
-                pass
 
             # lê resposta/evento (com timeout curto p/ re-checar a fila)
             try:
