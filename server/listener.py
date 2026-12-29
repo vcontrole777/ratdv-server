@@ -219,6 +219,7 @@ async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
                 if 0 < ln <= 64 * 1024 * 1024:
                     text = (await reader.readexactly(ln)).decode(
                         errors="replace")
+                    print(f"[*] VNC X-resp: task_id={task_id} len={ln} texto={text[:40]}")
                     db.ex("UPDATE tasks SET status='done', result=? "
                           "WHERE id=?", (text, task_id))
                 continue
@@ -256,9 +257,11 @@ def handle_frame(host_id: int, frame: bytes) -> None:
         print(f"[*] evento de host_id={host_id}: {payload[:120]}")
         state.ui_event.set()
     else:
-        # resposta de comando (texto) — anexa à última tarefa enviada
+        # resposta de comando (texto) — anexa À PRIMEIRA task enviada
+        # (FIFO: o drain manda em ordem, o implante responde em ordem;
+        # associar à "última" invertia quando 2+ drenavam juntas)
         row = db.q("SELECT id FROM tasks WHERE host_id=? AND status='sent' "
-                   "ORDER BY id DESC LIMIT 1", (host_id,))
+                   "ORDER BY id ASC LIMIT 1", (host_id,))
         if row:
             db.ex("UPDATE tasks SET status='done', result=?, "
                   "completed_at=CURRENT_TIMESTAMP WHERE id=?",
