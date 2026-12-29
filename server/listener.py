@@ -269,6 +269,10 @@ async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
             if text.startswith("ERR|"):
                 print(f"[*] VNC ERR do implant: {text[:80]}")
                 _last_x_result.append(text)
+                # o implante reportou falha no stream: desativa o modo
+                # (não há mais F-frames vindo — o loop interno travaria)
+                vnc.vnc_deactivate(host_id)
+                continue
             # PONG e outros: descartados (heartbeat)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             return None
