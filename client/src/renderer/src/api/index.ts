@@ -31,7 +31,9 @@ export interface EventRow {
 }
 
 async function get<T>(path: string): Promise<T> {
-  const r = await fetch(`${BASE}${path}`);
+  const r = await fetch(`${BASE}${path}`, {
+    headers: { "X-Admin-Token": ADMIN_TOKEN }
+  });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json();
 }
