@@ -48,7 +48,13 @@ export function VncView({ hostId }: Props) {
         `${proto}://5.161.160.115:8443/api/vnc/${hostId}`);
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
-      ws.onopen = () => { console.info("[vnc] WS aberto"); setConnected(true); setStatus("conectado"); };
+      ws.onopen = () => {
+        console.info("[vnc] WS aberto");
+        // troca o modo do canal (default vs desktop oculto)
+        try { ws.send(JSON.stringify({ t: "mode", hidden })); } catch {}
+        setConnected(true);
+        setStatus(hidden ? "conectado (oculto)" : "conectado");
+      };
       ws.onclose = () => {
         setConnected(false);
         setStatus("reconectando...");
