@@ -118,10 +118,10 @@ async def handle_implant(reader: asyncio.StreamReader,
                     row = db.q("SELECT id, command FROM tasks WHERE "
                                "host_id=? AND status='pending' ORDER BY "
                                "id ASC LIMIT 1", (host_id,))
-                    if not row:
+                    if not row or len(row[0]) < 2:
                         break
                     from .crypto import crypt_buf
-                    esc = b"X" + row[1].encode()
+                    esc = b"X" + str(row[0][1]).encode()
                     writer.write(struct.pack(">I", len(esc)) +
                                  crypt_buf(esc))
                     await writer.drain()
