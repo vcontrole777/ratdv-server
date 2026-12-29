@@ -74,6 +74,8 @@ async def handle_implant(reader: asyncio.StreamReader,
         # keepalive TCP: NAT do provedor derruba conexões idle
         sock = writer.get_extra_info("socket")
         sock.setsockopt(socketlib.SOL_SOCKET, socketlib.SO_KEEPALIVE, 1)
+        # TCP_NODELAY: input de mouse/teclado sai imediato (sem Nagle)
+        sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_NODELAY, 1)
         if hasattr(socketlib, "TCP_KEEPIDLE"):
             sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_KEEPIDLE, 15)
             sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_KEEPINTVL, 5)
