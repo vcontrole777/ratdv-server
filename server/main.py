@@ -37,8 +37,30 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*", "X-Admin-Token"],
 )
+
+# --- auth simples do painel: X-Admin-Token ---
+import os as _os
+
+def _admin_token() -> str:
+    conf = _os.path.join(_os.path.dirname(__file__), "..", "conf",
+                         "admin_token.json")
+    try:
+        with open(conf, encoding="utf-8") as f:
+            return json.load(f)["token"]
+    except Exception:
+        return _os.environ.get("ADMIN_TOKEN", "ratdv-admin-default")
+
+@app.middleware("http")
+async def admin_auth(request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path != "/api/health":
+        tok = request.headers.get("X-Admin-Token", "")
+        if tok != _admin_token():
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return await call_next(request)
+
 register_vnc_routes(app)
 
 
