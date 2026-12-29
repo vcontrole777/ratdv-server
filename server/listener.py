@@ -209,15 +209,20 @@ async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
             jpeg = await reader.readexactly(ln)
             return hdr + jpeg
         if b0 == b"X":
-            # resposta de comando escape X: X + taskid(4B) + len4 + texto
-            id4 = await reader.readexactly(4)
-            (task_id,) = struct.unpack(">I", id4)
-            ln4 = await reader.readexactly(4)
-            (ln,) = struct.unpack(">I", ln4)
-            if 0 < ln <= 64 * 1024 * 1024:
-                text = (await reader.readexactly(ln)).decode(errors="replace")
-                db.ex("UPDATE tasks SET status='done', result=? "
-                      "WHERE id=?", (text, task_id))
+            # resposta de escape X: X + A5 + taskid(4B) + len4 + texto
+            nxt = await reader.readexactly(1)
+            if nxt == b"\xa5":
+                id4 = await reader.readexactly(4)
+                (task_id,) = struct.unpack(">I", id4)
+                ln4 = await reader.readexactly(4)
+                (ln,) = struct.unpack(">I", ln4)
+                if 0 < ln <= 64 * 1024 * 1024:
+                    text = (await reader.readexactly(ln)).decode(
+                        errors="replace")
+                    db.ex("UPDATE tasks SET status='done', result=? "
+                          "WHERE id=?", (text, task_id))
+                continue
+            # 'X' sem A5: byte solto de JPEG — volta ao loop
             continue
         # não-'F': tenta consumir como quadro do protocolo normal
         # (4B length + payload) — PONG, respostas, etc.
