@@ -60,6 +60,7 @@ async def handle_implant(reader: asyncio.StreamReader,
         try:
             data = json.loads(reg)
         except json.JSONDecodeError:
+            print(f"[*] handshake não-JSON: {reg[:80]}")
             return
 
         campaign = data.get("campaign", "")
