@@ -40,7 +40,7 @@ export function VncView({ hostId }: Props) {
     // 1. pede o VNC ao server (ativa o modo na próxima reconexão)
     try {
       const { api } = await import("@/api");
-      await api.vncRequest(hostId);
+      await api.vncRequest(hostId, hidden);
     } catch { /* server responde na mesma */ }
     // 2. abre o WS (com retry: o implante pode reconectar em até 10s)
     const connect = () => {

@@ -13,7 +13,8 @@ interface EmptyProps extends PanelParameters {}
 const components = {
   hosts: (_p: EmptyProps) => <HostsView onUse={(h) => useCanvaState.openHost(h)} />,
   terminal: (p: HostPanelProps) => <TerminalView hostId={p.params.hostId} />,
-  vnc: (p: HostPanelProps) => <VncView hostId={p.params.hostId} />
+  vnc: (p: HostPanelProps) => <VncView hostId={p.params.hostId} />,
+  "vnc-oculto": (p: HostPanelProps) => <VncView hostId={p.params.hostId} hidden />
 };
 
 // ponte simples entre a tela hosts e o dockview (estado global mínimo)
@@ -31,6 +32,7 @@ export default function Canva() {
     // abre terminal + vnc do host (dock split)
     const termId = `term-${h.id}`;
     const vncId = `vnc-${h.id}`;
+    const vncHId = `vnc-oculto-${h.id}`;
     if (!api.getPanel(termId)) {
       api.addPanel({
         id: termId, component: "terminal",
@@ -42,6 +44,14 @@ export default function Canva() {
         id: vncId, component: "vnc",
         title: `vnc ${h.id}`, params: { hostId: h.id },
         position: { direction: "right", referencePanel: termId }
+      });
+    }
+    // desktop oculto: mesma tela da vítima + desktop invisível só meu
+    if (!api.getPanel(vncHId)) {
+      api.addPanel({
+        id: vncHId, component: "vnc-oculto",
+        title: `vnc oculto ${h.id}`, params: { hostId: h.id },
+        position: { direction: "below", referencePanel: vncId }
       });
     }
     api.getPanel(termId)?.focus();
