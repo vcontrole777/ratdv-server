@@ -1,6 +1,7 @@
 /* API do server (REST). WS de eventos entra na B3. */
 
 const BASE = "http://5.161.160.115:8443";
+const ADMIN_TOKEN = "ratdv-admin-default";   // conf/admin_token.json do server
 
 export interface Host {
   id: number;
