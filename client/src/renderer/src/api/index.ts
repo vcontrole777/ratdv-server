@@ -39,7 +39,8 @@ async function get<T>(path: string): Promise<T> {
 async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json",
+               "X-Admin-Token": ADMIN_TOKEN },
     body: JSON.stringify(body)
   });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
