@@ -55,6 +55,8 @@ def _admin_token() -> str:
 @app.middleware("http")
 async def admin_auth(request, call_next):
     path = request.url.path
+    if request.method == "OPTIONS":
+        return await call_next(request)   # preflight CORS: sem auth
     if path.startswith("/api/") and path != "/api/health":
         tok = request.headers.get("X-Admin-Token", "")
         if tok != _admin_token():
