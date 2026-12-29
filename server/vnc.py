@@ -22,7 +22,11 @@ VNC_TTL = 600  # 10 min
 
 def vnc_request(host_id: int, hidden: bool = False) -> bool:
     """Operador pede VNC. O listener ativa o modo na próxima conexão.
-    hidden=True: captura o desktop oculto (STREAM|hidden)."""
+    NÃO reseta o dict se já existe (dois painéis — default e oculto —
+    compartilham o canal; a troca de modo é via WS msg t=mode)."""
+    v = _vnc.get(host_id)
+    if v and v["requested_until"] > time.time():
+        return True   # já há pedido ativo — não resetar (retry do client)
     _vnc[host_id] = {
         "requested_until": time.time() + VNC_TTL,
         "frames": asyncio.Queue(),
