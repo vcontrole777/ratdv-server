@@ -126,7 +126,7 @@ async def handle_implant(reader: asyncio.StreamReader,
                                  crypt_buf(esc))
                     await writer.drain()
                     db.q("UPDATE tasks SET status='sent' WHERE id=?",
-                         (row[0],))
+                         (row[0][0],))
                 try:
                     frame = await asyncio.wait_for(
                         _read_jpeg_frame(reader), timeout=60.0)
