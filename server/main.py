@@ -15,7 +15,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -101,6 +101,22 @@ async def create_task(body: dict):
                     (host_id, command))
     state.get_queue(host_id).put_nowait(command)
     return {"task_id": task_id}
+
+
+@app.post("/api/fsput/{host_id}")
+async def fsput(host_id: int, request: Request):
+    """Upload binário para o implant: body cru = blob; query: name.
+    O server enfileira como quadro FS_PUT binário (o formato que o
+    dispatcher espera) — sem passar por JSON (o texto corrompia)."""
+    from fastapi import Query
+    name = request.query_params.get("name", "file.bin")
+    blob = await request.body()
+    if not blob:
+        return JSONResponse(status_code=400, content={"error": "body vazio"})
+    header = f"FS_PUT\n{name}\n{len(blob)}\n".encode()
+    frame = header + blob
+    state.get_queue(host_id).put_nowait(frame)
+    return {"ok": True, "name": name, "bytes": len(blob)}
 
 
 @app.get("/api/tasks")
