@@ -78,6 +78,10 @@ async def handle_implant(reader: asyncio.StreamReader,
             sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_KEEPIDLE, 15)
             sock.setsockopt(socketlib.IPPROTO_TCP, socketlib.TCP_KEEPINTVL, 5)
         g_host_id_ctx = host_id
+        # sessão anterior morreu: tasks 'sent' sem resposta viram done
+        # (não podem entrar na frente do FIFO de correlação)
+        db.ex("UPDATE tasks SET status='done', result='(perdida: sessão "
+              "reiniciada)' WHERE host_id=? AND status='sent'", (host_id,))
         print(f"[+] implant registrado: {campaign} {data.get('host')}"
               f"\\{data.get('user')} hw={data.get('hw')} (host_id={host_id})")
         state.ui_event.set()
