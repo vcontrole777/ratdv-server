@@ -173,9 +173,21 @@ async def handle_implant(reader: asyncio.StreamReader,
 
 async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
     """Quadro JPEG cru do implant: 'F'+w(4)+h(4)+len(4)+jpeg (sem cifra)."""
-    hdr = await reader.readexactly(13)
-    print(f"[*] VNC read: hdr[0]={chr(hdr[0]) if 32<=hdr[0]<127 else hex(hdr[0])} hdr={hdr[:5].hex()}")
-    if hdr[0:1] != b"F":
+    # ressincroniza: consome bytes ate achar o magic 'F' do F-frame
+    # (PONG/resposta pendente pode intercalar no fio)
+    while True:
+        b0 = await reader.readexactly(1)
+        if b0 == b"F":
+            rest = await reader.readexactly(12)
+            hdr = b"F" + rest
+            break
+        try:
+            ln4 = b0 + await reader.readexactly(3)
+            (ln,) = struct.unpack(">I", ln4)
+            if 0 < ln <= 64 * 1024 * 1024:
+                await reader.readexactly(ln)
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+            return None
         (ln,) = struct.unpack(">I", hdr[0:4])
         if ln == 0 or ln > 64 * 1024 * 1024:
             return None

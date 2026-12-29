@@ -9,6 +9,7 @@ export function VncView({ hostId }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const [connected, setConnected] = useState(false);
+  const [frameCount, setFrameCount] = useState(0);
   const [status, setStatus] = useState("desconectado");
   const imgCache = useRef<HTMLImageElement>(new Image());
   const [scale, setScale] = useState(1);
@@ -47,7 +48,7 @@ export function VncView({ hostId }: Props) {
         `${proto}://5.161.160.115:8443/api/vnc/${hostId}`);
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
-      ws.onopen = () => { setConnected(true); setStatus("conectado"); };
+      ws.onopen = () => { console.info("[vnc] WS aberto"); setConnected(true); setStatus("conectado"); };
       ws.onclose = () => {
         setConnected(false);
         setStatus("reconectando...");
@@ -55,9 +56,15 @@ export function VncView({ hostId }: Props) {
       };
       ws.onerror = () => setStatus("erro de conexão");
       ws.onmessage = (ev) => {
-        if (!(ev.data instanceof ArrayBuffer)) return;
+        if (!(ev.data instanceof ArrayBuffer)) {
+          console.warn("[vnc] msg não-binária:", typeof ev.data);
+          return;
+        }
         const buf = new Uint8Array(ev.data);
-        if (buf[0] !== 0x46 || buf.length < 13) return;
+        if (buf[0] !== 0x46 || buf.length < 13) {
+          console.warn("[vnc] frame descartado: magic=", buf[0], "len=", buf.length);
+          return;
+        }
         const dv = new DataView(buf.buffer);
         const w = dv.getInt32(1);
         const h = dv.getInt32(5);
@@ -66,6 +73,7 @@ export function VncView({ hostId }: Props) {
         const blob = new Blob([buf.slice(13, 13 + len)],
                               { type: "image/jpeg" });
         draw(w, h, URL.createObjectURL(blob));
+        setFrameCount((c) => c + 1);
       };
     };
     connect();
@@ -119,7 +127,9 @@ export function VncView({ hostId }: Props) {
         >
           {connected ? "desconectar" : "conectar VNC"}
         </button>
-        <span className="text-xs text-[var(--muted)]">{status}</span>
+        <span className="text-xs text-[var(--muted)]">
+            {status}{connected && ` | frames: ${frameCount}`}
+          </span>
         <label className="text-xs text-[var(--muted)] ml-auto">
           escala
           <input type="range" min="0.3" max="1.5" step="0.05"
