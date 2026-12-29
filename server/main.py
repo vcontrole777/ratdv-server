@@ -111,10 +111,11 @@ def health():
 
 
 @app.post("/api/vnc-request/{host_id}")
-def vnc_request(host_id: int):
+def vnc_request(host_id: int, body: dict = None):
     from . import vnc as vncmod
-    ok = vncmod.vnc_request(host_id)
-    return {"ok": ok}
+    hidden = bool((body or {}).get("hidden", False))
+    ok = vncmod.vnc_request(host_id, hidden=hidden)
+    return {"ok": ok, "hidden": hidden}
 
 
 @app.get("/api/campaigns")
