@@ -104,7 +104,29 @@ def vnc_push_input(host_id: int, data: bytes) -> None:
         v["input"].put_nowait(data)
 
 
+def vnc_state(host_id: int) -> dict:
+    """Estado do canal VNC (debug do painel): TTL, active, hidden,
+    fila de frames, fila de input, stop pendente."""
+    v = _vnc.get(host_id)
+    if not v:
+        return {"existe": False}
+    return {
+        "existe": True,
+        "requested_until_restam_s": round(
+            max(0.0, v["requested_until"] - time.time()), 1),
+        "active": v["active"],
+        "hidden": v["hidden"],
+        "stop_pending": v.get("stop_pending", False),
+        "frames_na_fila": v["frames"].qsize(),
+        "input_na_fila": v["input"].qsize(),
+    }
+
+
 def register_vnc_routes(app: FastAPI) -> None:
+    @app.get("/api/vnc-state/{host_id}")
+    def vnc_state_route(host_id: int):
+        return vnc_state(host_id)
+
     @app.websocket("/api/vnc/{host_id}")
     async def vnc_ws(websocket: WebSocket, host_id: int):
         await websocket.accept()

@@ -58,6 +58,11 @@ export const api = {
     get<EventRow[]>(`/api/events${hostId ? `?host_id=${hostId}` : ""}`),
   createTask: (hostId: number, command: string) =>
     post<{ task_id: number }>("/api/tasks", { host_id: hostId, command }),
+  vncState: (hostId: number) =>
+    get<{ existe: boolean; active?: boolean; hidden?: boolean;
+          stop_pending?: boolean; frames_na_fila?: number;
+          input_na_fila?: number; requested_until_restam_s?: number }>(
+      `/api/vnc-state/${hostId}`),
   vncRequest: (hostId: number, hidden = false) =>
     post<{ ok: boolean; hidden: boolean }>(`/api/vnc-request/${hostId}`,
                                            { hidden })

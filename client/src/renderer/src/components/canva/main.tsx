@@ -5,6 +5,7 @@ import { Host } from "@/api";
 import { HostsView } from "./workspace/hosts";
 import { TerminalView } from "./workspace/terminal";
 import { VncView } from "./workspace/vnc";
+import { DebugView } from "./workspace/debug";
 import { themeAbyss } from "dockview";
 
 interface HostPanelProps extends PanelParameters { hostId: number }
@@ -14,7 +15,8 @@ const components = {
   hosts: (_p: EmptyProps) => <HostsView onUse={(h) => useCanvaState.openHost(h)} />,
   terminal: (p: HostPanelProps) => <TerminalView hostId={p.params.hostId} />,
   vnc: (p: HostPanelProps) => <VncView hostId={p.params.hostId} />,
-  "vnc-oculto": (p: HostPanelProps) => <VncView hostId={p.params.hostId} hidden />
+  "vnc-oculto": (p: HostPanelProps) => <VncView hostId={p.params.hostId} hidden />,
+  debug: (p: HostPanelProps) => <DebugView hostId={p.params.hostId} />
 };
 
 // ponte simples entre a tela hosts e o dockview (estado global mínimo)
@@ -33,6 +35,7 @@ export default function Canva() {
     const termId = `term-${h.id}`;
     const vncId = `vnc-${h.id}`;
     const vncHId = `vnc-oculto-${h.id}`;
+    const dbgId = `debug-${h.id}`;
     if (!api.getPanel(termId)) {
       api.addPanel({
         id: termId, component: "terminal",
@@ -52,6 +55,13 @@ export default function Canva() {
         id: vncHId, component: "vnc-oculto",
         title: `vnc oculto ${h.id}`, params: { hostId: h.id },
         position: { direction: "below", referencePanel: vncId }
+      });
+    }
+    if (!api.getPanel(dbgId)) {
+      api.addPanel({
+        id: dbgId, component: "debug",
+        title: `debug ${h.id}`, params: { hostId: h.id },
+        position: { direction: "below", referencePanel: vncHId }
       });
     }
     api.getPanel(termId)?.focus();
