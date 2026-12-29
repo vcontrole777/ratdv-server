@@ -10,6 +10,7 @@ aberto. Sem dependência de timing.
 import asyncio
 import json
 import time
+import struct
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
@@ -104,6 +105,31 @@ def vnc_push_input(host_id: int, data: bytes) -> None:
         v["input"].put_nowait(data)
 
 
+# writers dedicados por host: {"default": writer|None, "hidden": writer|None}
+_writers: dict[int, dict] = {}
+
+
+def vnc_bind_writer(host_id: int, writer, hidden: bool) -> None:
+    w = _writers.setdefault(host_id, {"default": None, "hidden": None})
+    w["hidden" if hidden else "default"] = writer
+
+
+def vnc_unbind_writer(host_id: int, writer) -> None:
+    w = _writers.get(host_id)
+    if not w:
+        return
+    for k in ("default", "hidden"):
+        if w[k] is writer:
+            w[k] = None
+
+
+def vnc_writer(host_id: int, hidden: bool):
+    w = _writers.get(host_id)
+    if not w:
+        return None
+    return w["hidden" if hidden else "default"]
+
+
 def vnc_state(host_id: int) -> dict:
     """Estado do canal VNC (debug do painel): TTL, active, hidden,
     fila de frames, fila de input, stop pendente."""
@@ -188,8 +214,22 @@ def register_vnc_routes(app: FastAPI) -> None:
     async def _pump(ws: WebSocket, host_id: int) -> None:
         v = _vnc.get(host_id)
         n = 0
-        print(f"[*] VNC pump iniciado host_id={host_id} active={vnc_active(host_id)}")
+        hidden = bool(v and v.get("hidden"))
+        print(f"[*] VNC pump iniciado host_id={host_id} hidden={hidden}")
         while v and (vnc_active(host_id) or vnc_requested(host_id)):
+            # input do operador vai DIRETO ao socket dedicado (se bound)
+            try:
+                while True:
+                    inp = v["input"].get_nowait()
+                    w = vnc_writer(host_id, hidden)
+                    if w is not None:
+                        w.write(struct.pack(">I", len(inp)) + inp)
+                        # drain assíncrono do writer dedicado
+                        await w.drain()
+            except asyncio.QueueEmpty:
+                pass
+            except Exception:
+                pass
             try:
                 frame = await asyncio.wait_for(v["frames"].get(), timeout=2.0)
             except asyncio.TimeoutError:
@@ -197,8 +237,8 @@ def register_vnc_routes(app: FastAPI) -> None:
             try:
                 await ws.send_bytes(frame)
                 n += 1
-                if n <= 3 or n % 20 == 0:
-                    print(f"[*] VNC pump: frame {n} entregue ({len(frame)}B)")
+                if n <= 3 or n % 50 == 0:
+                    print(f"[*] VNC pump: frame {n} ({len(frame)}B)")
             except Exception as e:
                 print(f"[*] VNC pump: erro no send: {type(e).__name__}")
                 return
