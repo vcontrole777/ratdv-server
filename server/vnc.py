@@ -67,6 +67,19 @@ def vnc_deactivate(host_id: int) -> None:
     v = _vnc.get(host_id)
     if v:
         v["active"] = False
+        # viewer fechou: o implant precisa receber 'S' para sair do
+        # stream (sem isso ele continua streamando para um listener
+        # que voltou ao protocolo normal — dessincronia)
+        v["stop_pending"] = True
+
+def vnc_stop_pending(host_id: int) -> bool:
+    v = _vnc.get(host_id)
+    return bool(v and v.get("stop_pending"))
+
+def vnc_clear_stop(host_id: int) -> None:
+    v = _vnc.get(host_id)
+    if v:
+        v["stop_pending"] = False
 
 
 def vnc_push_frame(host_id: int, frame: bytes) -> None:
