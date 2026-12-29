@@ -3,9 +3,9 @@ import { useState, useEffect, useRef, useCallback } from "react";
 /* VNC: recebe quadros 'F' (w,h,jpeg) via WebSocket binário, desenha no
  * canvas, envia mouse/teclado. Botões: conectar/desconectar. */
 
-interface Props { hostId: number }
+interface Props { hostId: number; hidden?: boolean }
 
-export function VncView({ hostId }: Props) {
+export function VncView({ hostId, hidden = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const [connected, setConnected] = useState(false);
