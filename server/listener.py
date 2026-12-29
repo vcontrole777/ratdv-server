@@ -189,33 +189,29 @@ async def handle_implant(reader: asyncio.StreamReader,
 
 
 async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
-    """Quadro JPEG cru do implant: 'F'+w(4)+h(4)+len(4)+jpeg (sem cifra)."""
-    # ressincroniza: consome bytes ate achar o magic 'F' do F-frame
-    # (PONG/resposta pendente pode intercalar no fio)
+    """Quadro JPEG cru do implant: 'F'+w(4)+h(4)+len(4)+jpeg (sem cifra).
+    Ressincroniza: consome bytes até achar o magic 'F' (PONG/respostas
+    pendentes podem intercalar no fio)."""
     while True:
         b0 = await reader.readexactly(1)
         if b0 == b"F":
             rest = await reader.readexactly(12)
             hdr = b"F" + rest
-            break
+            (ln,) = struct.unpack(">I", hdr[9:13])
+            if ln == 0 or ln > 64 * 1024 * 1024:
+                return None
+            jpeg = await reader.readexactly(ln)
+            return hdr + jpeg
+        # não-'F': tenta consumir como quadro do protocolo normal
+        # (4B length + payload) — PONG, respostas, etc.
         try:
             ln4 = b0 + await reader.readexactly(3)
             (ln,) = struct.unpack(">I", ln4)
             if 0 < ln <= 64 * 1024 * 1024:
                 await reader.readexactly(ln)
+            # ln inválido: byte solto — volta ao loop (próximo byte)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             return None
-        (ln,) = struct.unpack(">I", hdr[0:4])
-        if ln == 0 or ln > 64 * 1024 * 1024:
-            return None
-        payload = await reader.readexactly(ln)
-        from .crypto import crypt_buf
-        return crypt_buf(payload)
-    (ln,) = struct.unpack(">I", hdr[9:13])
-    if ln == 0 or ln > 64 * 1024 * 1024:
-        return None
-    jpeg = await reader.readexactly(ln)
-    return hdr + jpeg
 
 async def _read_frame_async(reader: asyncio.StreamReader) -> bytes | None:
     raw = await reader.readexactly(4)
