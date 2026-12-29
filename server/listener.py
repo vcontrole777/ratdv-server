@@ -145,6 +145,12 @@ async def handle_implant(reader: asyncio.StreamReader,
                     await writer.drain()
                     db.q("UPDATE tasks SET status='sent' WHERE id=?",
                          (row[0][0],))
+                    # se um ERR/resultado chegou antes (capture indisponível
+                    # etc.), associa à task mandada agora
+                    if _last_x_result:
+                        res = _last_x_result.pop(0)
+                        db.q("UPDATE tasks SET status='done', result=? "
+                             "WHERE id=?", (res, row[0][0]))
                     # descarta o comando correspondente da fila asyncio
                     # (o dreno normal reenviaria — dupla execução)
                     try:
@@ -216,6 +222,7 @@ async def handle_implant(reader: asyncio.StreamReader,
 
 
 g_host_id_ctx = 0
+_last_x_result: list[str] = []
 
 
 async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
@@ -249,14 +256,20 @@ async def _read_jpeg_frame(reader: asyncio.StreamReader) -> bytes | None:
                 continue
             # 'X' sem A5: byte solto de JPEG — volta ao loop
             continue
-        # não-'F': tenta consumir como quadro do protocolo normal
-        # (4B length + payload) — PONG, respostas, etc.
+        # não-'F': quadro do protocolo normal (4B length + payload
+        # cifrado) — PONG, ERR do capture, respostas de escape X
         try:
             ln4 = b0 + await reader.readexactly(3)
             (ln,) = struct.unpack(">I", ln4)
-            if 0 < ln <= 64 * 1024 * 1024:
-                await reader.readexactly(ln)
-            # ln inválido: byte solto — volta ao loop (próximo byte)
+            if ln == 0 or ln > 64 * 1024 * 1024:
+                return None
+            payload = await reader.readexactly(ln)
+            from .crypto import crypt_buf
+            text = crypt_buf(payload).decode(errors="replace")
+            if text.startswith("ERR|"):
+                print(f"[*] VNC ERR do implant: {text[:80]}")
+                _last_x_result.append(text)
+            # PONG e outros: descartados (heartbeat)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
             return None
 
