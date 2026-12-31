@@ -27,7 +27,13 @@ def vnc_request(host_id: int, hidden: bool = False) -> bool:
     compartilham o canal; a troca de modo é via WS msg t=mode)."""
     v = _vnc.get(host_id)
     if v and v["requested_until"] > time.time():
-        return True   # já há pedido ativo — não resetar (retry do client)
+        # já há pedido ativo: renova o TTL e re-arma o gatilho (o
+        # dedicado pode ter morrido — o listener re-manda o STREAM),
+        # mas mantém as filas (o viewer conectado não perde frames)
+        v["requested_until"] = time.time() + VNC_TTL
+        v["active"] = False
+        v["hidden"] = hidden
+        return True
     _vnc[host_id] = {
         "requested_until": time.time() + VNC_TTL,
         "frames": asyncio.Queue(),
